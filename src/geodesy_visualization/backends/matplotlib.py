@@ -17,6 +17,8 @@ geodesy_visualization.backends.matplotlib
         绘制一个轨道中多个目标区域的 LOS 时序子图。
     ``plot_multitrack_timeseries``:
         在相同目标子图中对比多个轨道的 LOS 时序。
+    ``save_matplotlib_outputs``:
+        保存主图件及 PDF 和 EPS 文件，并嵌入矢量图使用的字体。
     ``plot_insar_gnss_comparison``:
         绘制已投影、已校正时间参考的 InSAR 和 GNSS LOS 时序。
     ``TargetSeriesLike``:
@@ -29,17 +31,21 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from math import ceil
 from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
 from typing import Optional, Protocol
 
 import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib import font_manager
+from matplotlib import font_manager, rc_context
 from matplotlib.axes import Axes
 from matplotlib.colorbar import Colorbar
 from matplotlib.figure import Figure
+from matplotlib.text import Text
 
-from geodesy_visualization.io import atomic_output_path
+from geodesy_visualization.io import figure_output_paths, save_figure_outputs
 from geodesy_visualization.resources import resource_path
 
 
@@ -410,6 +416,48 @@ def _set_series_y_padding(
     axis.set_ylim(lower - padding, upper + padding)
 
 
+def save_matplotlib_outputs(
+    figure: Figure,
+    output: str | Path,
+    vector_formats: tuple[str, ...] = (),
+    **save_options: object,
+) -> tuple[Path, ...]:
+    """Save each requested format, keeping vector text in the selected fonts."""
+    devices = {".pdf": "pdfwrite", ".eps": "eps2write"}
+    destinations = figure_output_paths(output, vector_formats)
+    saves_vector = any(path.suffix.lower() in devices for path in destinations)
+    uses_cff = saves_vector and any(
+        font_manager.is_opentype_cff_font(font_manager.findfont(label.get_fontproperties()))
+        for label in figure.findobj(Text) if label.get_visible()
+    )
+    ghostscript = shutil.which("gs") if uses_cff else None
+    if uses_cff and ghostscript is None:
+        raise RuntimeError("Matplotlib vector export with OpenType CFF fonts requires Ghostscript (gs) on PATH")
+
+    def write(path: Path) -> None:
+        """Save the same drawn figure to this format's staging path."""
+        device = devices.get(path.suffix.lower())
+        if ghostscript is None or device is None:
+            figure.savefig(path, **save_options)
+            return
+
+        # Matplotlib writes CFF data into TrueType slots. Ghostscript can read its
+        # PDF and re-embed the CFF font for both PDF and EPS, retaining the text.
+        with TemporaryDirectory(dir=path.parent, prefix=".figure-fonts-") as directory:
+            source = Path(directory) / "figure.pdf"
+            figure.savefig(source, **save_options)
+            subprocess.run(
+                [
+                    ghostscript, "-q", "-dBATCH", "-dNOPAUSE", f"-sDEVICE={device}",
+                    f"-sOutputFile={path}", str(source),
+                ],
+                check=True,
+            )
+
+    with rc_context({"pdf.fonttype": 42, "ps.fonttype": 42}):
+        return save_figure_outputs(output, vector_formats, write)
+
+
 def plot_target_timeseries(
     series: TargetSeriesLike,
     output_file: Optional[str | Path] = None,
@@ -425,6 +473,8 @@ def plot_target_timeseries(
     y_padding_fraction: float = 0.08,
     show_zero_line: bool = False,
     font_family: Optional[str] = None,
+    *,
+    vector_formats: tuple[str, ...] = (),
 ) -> tuple[Figure, list[Axes]]:
     """
     绘制一个轨道中多个目标区域的 LOS 时序。
@@ -506,10 +556,9 @@ def plot_target_timeseries(
     figure.suptitle(title or "Target LOS time series", fontsize=15, fontweight="bold")
     figure.tight_layout(rect=(0, 0, 1, 0.95))
     if output_file is not None:
-        output = Path(output_file).expanduser().resolve()
-        output.parent.mkdir(parents=True, exist_ok=True)
-        with atomic_output_path(output) as temporary:
-            figure.savefig(temporary, dpi=dpi, bbox_inches="tight", facecolor="white")
+        save_matplotlib_outputs(
+            figure, output_file, vector_formats, dpi=dpi, bbox_inches="tight", facecolor="white"
+        )
     return figure, axes[: len(labels)]
 
 
@@ -528,6 +577,8 @@ def plot_multitrack_timeseries(
     y_padding_fraction: float = 0.08,
     show_zero_line: bool = False,
     font_family: Optional[str] = None,
+    *,
+    vector_formats: tuple[str, ...] = (),
 ) -> tuple[Figure, list[Axes]]:
     """
     在相同目标子图中对比多个轨道的 LOS 时序。
@@ -630,10 +681,9 @@ def plot_multitrack_timeseries(
     figure.suptitle(title or "Multi-track LOS time series", fontsize=15, fontweight="bold")
     figure.tight_layout(rect=(0, 0, 1, 0.95))
     if output_file is not None:
-        output = Path(output_file).expanduser().resolve()
-        output.parent.mkdir(parents=True, exist_ok=True)
-        with atomic_output_path(output) as temporary:
-            figure.savefig(temporary, dpi=dpi, bbox_inches="tight", facecolor="white")
+        save_matplotlib_outputs(
+            figure, output_file, vector_formats, dpi=dpi, bbox_inches="tight", facecolor="white"
+        )
     return figure, axes[: len(labels)]
 
 
@@ -655,6 +705,8 @@ def plot_insar_gnss_comparison(
     insar_marker_size: float = 5.0,
     gnss_marker_size: float = 2.5,
     show_zero_line: bool = False,
+    *,
+    vector_formats: tuple[str, ...] = (),
 ) -> tuple[Figure, Axes]:
     """
     绘制 InSAR 与 GNSS 的 LOS 时序对比图。
@@ -733,8 +785,7 @@ def plot_insar_gnss_comparison(
         _format_time_axis(axis, show_zero_line=show_zero_line)
         figure.tight_layout()
         if output_file is not None:
-            output = Path(output_file).expanduser().resolve()
-            output.parent.mkdir(parents=True, exist_ok=True)
-            with atomic_output_path(output) as temporary:
-                figure.savefig(temporary, dpi=dpi, bbox_inches="tight", facecolor="white")
+            save_matplotlib_outputs(
+                figure, output_file, vector_formats, dpi=dpi, bbox_inches="tight", facecolor="white"
+            )
     return figure, axis

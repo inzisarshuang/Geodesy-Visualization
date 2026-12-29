@@ -186,12 +186,14 @@ class BaselineNetworkRenderTests(_ProductFactory, unittest.TestCase):
     def _style() -> dict[str, object]:
         """Return one fully explicit MATLAB-reference publication style."""
 
+        font_dir = Path(__file__).resolve().parents[1] / "fonts/LiberationSans"
         return {
             "title": "Configured title",
             "figsize": (7.0, 5.0),
             "y_top_extra": 20.0,
             "y_bottom_extra": 10.0,
-            "font_family": "FreeSans",
+            "font_dir": font_dir,
+            "font_family": "Liberation Sans",
             "title_label_font_size": 18.0,
             "tick_font_size": 13.0,
             "legend_font_size": 11.0,
@@ -309,7 +311,7 @@ class BaselineNetworkRenderTests(_ProductFactory, unittest.TestCase):
                 for text in (axis.title, axis.xaxis.label, axis.yaxis.label):
                     self.assertEqual(text.get_fontsize(), 18.0)
                     self.assertEqual(text.get_fontweight(), "bold")
-                    self.assertEqual(text.get_fontfamily(), ["FreeSans"])
+                    self.assertEqual(text.get_fontfamily(), ["Liberation Sans"])
                 self.assertTrue(
                     all(label.get_fontsize() == 13.0 for label in axis.get_xticklabels())
                 )

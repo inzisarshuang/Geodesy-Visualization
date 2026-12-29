@@ -33,6 +33,7 @@ manifestPath = confined_path(projectRoot, values.baseline_manifest, ...
     projectRoot, 'baseline_manifest');
 outputPath = confined_path(projectRoot, values.matlab_output, ...
     projectRoot, 'matlab_output');
+vectorFormats = parse_vector_formats(values.vector_formats);
 if ~isfile(manifestPath)
     error('baseline:manifest:missing', 'Manifest not found: %s', manifestPath);
 end
@@ -171,14 +172,85 @@ legend(axisHandle, [hLine, hSlave, hReference], ...
     'FontName', fontFamily, 'FontSize', legendSize, ...
     'FontWeight', fontWeight, 'Box', 'on', 'LineWidth', 1.5);
 
-outputDirectory = fileparts(outputPath);
-if ~isfolder(outputDirectory)
-    mkdir(outputDirectory);
-end
-set(fig, 'PaperPositionMode', 'auto');
-print(fig, outputPath, '-dpng', sprintf('-r%d', round(dpi)));
+outputs = save_outputs(fig, outputPath, vectorFormats, dpi);
 fprintf('[baseline_plot] MATLAB FontName=%s\n', get(axisHandle, 'FontName'));
-fprintf('[baseline_plot] wrote %s\n', outputPath);
+for index = 1:numel(outputs)
+    fprintf('[baseline_plot] wrote %s\n', outputs{index});
+end
+end
+
+
+function formats = parse_vector_formats(value)
+%PARSE_VECTOR_FORMATS Accept the same list of companions as the Python entry.
+
+formats = {};
+if isempty(strtrim(value))
+    return;
+end
+formats = strtrim(strsplit(lower(value), ',', 'CollapseDelimiters', false));
+if any(~ismember(formats, {'pdf', 'eps'})) || numel(unique(formats)) ~= numel(formats)
+    error('baseline:cfg:vectorFormats', ...
+        'vector_formats must be blank or a comma-separated list of pdf and eps without duplicates.');
+end
+end
+
+
+function outputs = save_outputs(fig, outputPath, vectorFormats, dpi)
+%SAVE_OUTPUTS Prepare every format before replacing the output files.
+
+[directory, stem, primaryExtension] = fileparts(outputPath);
+outputs = {outputPath};
+formats = {lower(primaryExtension)};
+for index = 1:numel(vectorFormats)
+    extension = ['.' vectorFormats{index}];
+    if ~strcmp(extension, formats{1})
+        outputs{end + 1} = fullfile(directory, [stem extension]); %#ok<AGROW>
+        formats{end + 1} = extension; %#ok<AGROW>
+    end
+end
+if ~isfolder(directory)
+    mkdir(directory);
+end
+temporaries = cell(size(outputs));
+for index = 1:numel(outputs)
+    if isfolder(outputs{index})
+        error('baseline:output:directory', 'Output is a directory: %s', outputs{index});
+    end
+    temporaries{index} = [tempname(directory) formats{index}];
+end
+cleanup = onCleanup(@() remove_temporary_outputs(temporaries)); %#ok<NASGU>
+set(fig, 'PaperPositionMode', 'auto');
+for index = 1:numel(outputs)
+    switch formats{index}
+        case '.png'
+            print(fig, temporaries{index}, '-dpng', sprintf('-r%d', round(dpi)));
+        case {'.pdf', '.eps'}
+            exportgraphics(fig, temporaries{index}, 'ContentType', 'vector');
+        otherwise
+            error('baseline:output:format', 'matlab_output must end in .png, .pdf, or .eps.');
+    end
+    written = dir(temporaries{index});
+    if isempty(written) || written.bytes == 0
+        error('baseline:output:empty', 'Empty figure output: %s', outputs{index});
+    end
+end
+for index = 1:numel(outputs)
+    [ok, message] = movefile(temporaries{index}, outputs{index}, 'f');
+    if ~ok
+        error('baseline:output:publish', '%s', message);
+    end
+end
+end
+
+
+function remove_temporary_outputs(paths)
+%REMOVE_TEMPORARY_OUTPUTS Clean up any uncommitted figures after an export error.
+
+for index = 1:numel(paths)
+    if isfile(paths{index})
+        delete(paths{index});
+    end
+end
 end
 
 
@@ -187,7 +259,7 @@ function defaults = builtin_defaults()
 
 defaults = struct( ...
     'title', 'Baselines Distribution', ...
-    'dpi', '300', 'figsize', '10.5, 6.2', ...
+    'dpi', '300', 'figsize', '10.5, 6.2', 'vector_formats', '', ...
     'y_top_extra', '50', 'y_bottom_extra', '0', ...
     'matlab_font_family', 'FreeSans', ...
     'title_label_font_size', '18', 'tick_font_size', '16', ...

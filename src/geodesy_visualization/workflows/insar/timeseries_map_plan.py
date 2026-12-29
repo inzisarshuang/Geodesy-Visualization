@@ -213,7 +213,7 @@ def compile_timeseries_map(
         "savefig",
         {
             "fname": cfg["output"],
-            "dpi": cfg["output_dpi"],
+            "dpi": cfg["output_dpi"], "vector_formats": cfg.get("vector_formats", ()),
             "canvas_margin": cfg["canvas_margin"],
         },
         1,

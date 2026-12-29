@@ -384,6 +384,56 @@ class FigureOperationExecutorTests(unittest.TestCase):
             self.assertEqual(output.read_bytes(), b"previous-valid-figure")
             self.assertEqual(list(output.parent.glob(".figure.*.png")), [])
 
+    def test_cfg_saves_vector_companions_from_the_same_figure(self) -> None:
+        """Publish the primary PNG and each requested vector companion."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = root / "map.cfg"
+            cfg.write_text(
+                "[figure]\nlayout = publication_sidecar\n"
+                "[figure.savefig]\nfname = map.png\nvector_formats = PDF, eps\n"
+                "dpi = 300\ntransparent = true\n",
+                encoding="utf-8",
+            )
+            figure = RecordingFigure()
+            FigureExecutor(load_figure_plan(cfg), figure_factory=lambda: figure).execute()
+
+            self.assertEqual(
+                [Path(kwargs["fname"]).suffix for _, kwargs in figure.calls],
+                [".png", ".pdf", ".eps"],
+            )
+            self.assertTrue(figure.calls[0][1]["transparent"])
+            self.assertNotIn("transparent", figure.calls[1][1])
+            self.assertEqual(
+                sorted(path.name for path in root.glob("map.*")),
+                ["map.cfg", "map.eps", "map.pdf", "map.png"],
+            )
+
+    def test_failed_vector_save_preserves_previous_outputs(self) -> None:
+        """Avoid replacing an existing set if its companion render fails."""
+        class FailingCompanion(RecordingFigure):
+            def savefig(self, fname, **kwargs) -> None:
+                super().savefig(fname, **kwargs)
+                if Path(fname).suffix == ".pdf":
+                    raise RuntimeError("simulated PDF failure")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / "figure.png"
+            companion = root / "figure.pdf"
+            output.write_bytes(b"previous PNG")
+            companion.write_bytes(b"previous PDF")
+            configured = plan(operation(
+                "figure.savefig", "savefig",
+                {"fname": str(output), "vector_formats": ("pdf",)}, 0,
+            ))
+            with self.assertRaisesRegex(RuntimeError, "simulated PDF failure"):
+                FigureExecutor(configured, figure_factory=FailingCompanion).execute()
+
+            self.assertEqual(output.read_bytes(), b"previous PNG")
+            self.assertEqual(companion.read_bytes(), b"previous PDF")
+            self.assertEqual(sorted(root.iterdir()), [companion, output])
+
     def test_grdimage_series_builds_one_shared_cpt(self) -> None:
         """Use one explicit CPT range for both raster colors and its colorbar."""
         figure = RecordingFigure()

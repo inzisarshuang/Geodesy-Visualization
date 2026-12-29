@@ -47,13 +47,12 @@ from contextlib import nullcontext
 from hashlib import sha256
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence
-import os
 import tempfile
 import pygmt
 import numpy as np
 import pandas as pd
 
-from ..io import gdal_translate, replace_dataset, temporary_path
+from ..io import gdal_translate, replace_dataset, save_figure_outputs, temporary_path
 
 # 默认基础绘图参数
 DEFAULTS = dict(
@@ -174,6 +173,8 @@ class PyGMTPlotter:
         output_file: str,
         dpi: int = 300,
         canvas_margin: str | None = None,
+        *,
+        vector_formats: tuple[str, ...] = (),
     ) -> "PyGMTPlotter":
         """
         保存当前图像到文件。
@@ -190,6 +191,9 @@ class PyGMTPlotter:
         canvas_margin : str or None, optional
             Extra margin around GMT's tight bounding box, such as ``"0.35c"``.
             GMT 紧致裁剪边界外的附加留白，例如 ``"0.35c"``。
+        vector_formats : tuple[str, ...], optional
+            Same-stem companions chosen from ``"pdf"`` and ``"eps"``.
+            同名伴随输出，可选 ``"pdf"`` 和 ``"eps"``。
 
         返回 (Returns)
         -------
@@ -202,14 +206,13 @@ class PyGMTPlotter:
             raise ValueError(f"output file must include an extension: {output_file}")
         if dpi <= 0:
             raise ValueError(f"dpi must be positive; got {dpi}")
-        output.parent.mkdir(parents=True, exist_ok=True)
-        with temporary_path(output.parent, output.suffix) as temporary_output:
-            save_options = {"dpi": dpi}
-            if canvas_margin:
-                save_options["resize"] = f"+m{canvas_margin}"
-            figure.savefig(str(temporary_output), **save_options)
-            os.replace(temporary_output, output)
-        print(f"图像已保存：{output_file}")
+        save_options = {"dpi": dpi}
+        if canvas_margin:
+            save_options["resize"] = f"+m{canvas_margin}"
+        for destination in save_figure_outputs(
+            output, vector_formats, lambda path: figure.savefig(str(path), **save_options)
+        ):
+            print(f"图像已保存：{destination}")
         return self
 
     # ------------------------- 绘图步骤方法（无返回值） -------------------------

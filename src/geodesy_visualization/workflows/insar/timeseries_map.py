@@ -27,6 +27,8 @@ import numpy as np
 import pandas as pd
 
 from geodesy_visualization.io import (
+    figure_output_paths,
+    parse_vector_formats,
     get_optional,
     get_required,
     load_key_value_config,
@@ -77,7 +79,7 @@ ALLOWED_KEYS = {
     "coordinate_font_size", "colorbar_annotation_font_size", "colorbar_label_font_size",
     "chunk_rows", "nan_tokens", "colorbar_interval",
     "colorbar_width", "colorbar_height", "colorbar_offset", "colorbar_box",
-    "output_dpi", "panel_frame_pen", "panel_title_offset", "panel_number_position",
+    "output_dpi", "vector_formats", "panel_frame_pen", "panel_title_offset", "panel_number_position",
     "panel_number_offset", "panel_number_fill", "colorbar_anchor",
     "panel_title_font", "panel_number_font", "coordinate_font",
     "colorbar_font_annot_primary", "colorbar_font_label",
@@ -91,6 +93,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Plot multi-epoch deformation map panels.")
     parser.add_argument("--config", default=str(DEFAULT_CONFIG))
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--vector-formats", type=parse_vector_formats)
     return parser
 
 
@@ -220,6 +223,7 @@ def load_config(config_file: str) -> dict[str, object]:
         "colorbar_height": get_optional(raw, "colorbar_height", "0.5c"),
         "colorbar_offset": get_optional(raw, "colorbar_offset", "0c/0.9c"),
         "colorbar_box": get_optional(raw, "colorbar_box", "F+gwhite+p1p+c10p/8p"),
+        "vector_formats": parse_vector_formats(raw.get("vector_formats", "")),
         "output_dpi": parse_int(get_optional(raw, "output_dpi", ""), 600),
         "defaults": parse_font_style(
             raw,
@@ -380,6 +384,8 @@ def main(arguments: Sequence[str] | None = None) -> None:
     """Load selected epochs, compile their panel plan, and execute one figure."""
     args = build_parser().parse_args(arguments)
     cfg = load_config(args.config)
+    if args.vector_formats is not None:
+        cfg["vector_formats"] = args.vector_formats
     if args.dry_run:
         date_table = pd.read_csv(str(cfg["dates_file"]), sep=r"\s+", dtype=str)
         selected_dates = date_table["date_yyyymmdd"].tolist()[
@@ -396,7 +402,9 @@ def main(arguments: Sequence[str] | None = None) -> None:
         print(f"Panels: {len(plan.panels)}")
         for panel in plan.panels:
             print(f"  Panel {panel.identifier}: {panel.layers[-1].options['date']}")
-        print(f"Output: {plan.figure_layers[-1].options['fname']}")
+        save = plan.figure_layers[-1].options
+        for output in figure_output_paths(save["fname"], save["vector_formats"]):
+            print(f"Output: {output}")
         return
     from geodesy_visualization.figure_ops.timeseries_layers import (
         TIMESERIES_HANDLERS,

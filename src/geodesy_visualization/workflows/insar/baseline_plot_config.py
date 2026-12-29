@@ -24,6 +24,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from geodesy_visualization.io import parse_vector_formats
 from geodesy_visualization.project_layout import VisualizationProjectLayout
 
 
@@ -36,6 +37,7 @@ _KEYS = {
     "baseline_manifest",
     "output_file",
     "output",
+    "vector_formats",
     "title",
     "dpi",
     "figsize",
@@ -130,6 +132,7 @@ class BaselinePlotCase:
     line_label: str
     slave_label: str
     reference_label: str
+    vector_formats: tuple[str, ...] = ()
 
 
 def _within(path: Path, root: Path, label: str) -> Path:
@@ -373,6 +376,7 @@ def load_baseline_plot_config(path: Path) -> tuple[BaselinePlotCase, ...]:
                 project_root=root,
                 baseline_manifest=manifest,
                 output=output,
+                vector_formats=parse_vector_formats(values.get("vector_formats", "")),
                 title=values["title"] or _DEFAULTS["title"],
                 dpi=_positive_integer(values["dpi"], "dpi", source),
                 figsize=_figsize(values["figsize"], source),

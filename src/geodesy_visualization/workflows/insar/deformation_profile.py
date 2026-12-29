@@ -35,6 +35,8 @@ from pathlib import Path
 from geodesy_visualization.geo import extract_profile, generate_tracks
 from geodesy_visualization.grid_preparation import prepare_dataset_grid
 from geodesy_visualization.io import (
+    figure_output_paths,
+    parse_vector_formats,
     get_optional,
     get_required,
     load_key_value_config,
@@ -117,6 +119,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to key=value cfg file. Defaults to the bundled deformation-profile example.",
     )
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--vector-formats", type=parse_vector_formats)
     return parser
 
 
@@ -310,6 +313,8 @@ def main(arguments: Sequence[str] | None = None) -> None:
     """Prepare grids, sample profiles, compile plans, and execute all figures."""
     args = build_parser().parse_args(arguments)
     cfg = load_config(args.config)
+    if args.vector_formats is not None:
+        cfg["vector_formats"] = args.vector_formats
     tracks = build_tracks(cfg)
     if args.dry_run:
         placeholder = {
@@ -320,7 +325,9 @@ def main(arguments: Sequence[str] | None = None) -> None:
             print(f"Figure: {plan.figure['dataset']}")
             for layer in plan.operations:
                 print(f"  {layer.order + 1:02d}. {layer.section}")
-            print(f"Output: {plan.operations[-1].options['fname']}")
+            save = plan.operations[-1].options
+            for output in figure_output_paths(save["fname"], save["vector_formats"]):
+                print(f"Output: {output}")
         return
 
     dataset_cfgs = [cfg["dataset1"], cfg["dataset2"]]

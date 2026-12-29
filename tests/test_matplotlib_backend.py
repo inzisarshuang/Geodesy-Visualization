@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -22,6 +24,7 @@ from geodesy_visualization.backends.matplotlib import (
     plot_insar_gnss_comparison,
     plot_multitrack_timeseries,
     plot_target_timeseries,
+    save_matplotlib_outputs,
 )
 from geodesy_visualization.io import atomic_output_path
 
@@ -43,6 +46,22 @@ class AtomicOutputPathTests(unittest.TestCase):
 
 class MatplotlibBackendTests(unittest.TestCase):
     """Verify the engine-neutral Matplotlib plotting contracts."""
+
+    @unittest.skipUnless(shutil.which("gs"), "Ghostscript is required to validate EPS")
+    def test_eps_can_be_read_with_bundled_opentype_font(self) -> None:
+        font = REPOSITORY_ROOT / "fonts/TeXGyreHeros/texgyreheros-bold.otf"
+        figure, axis = plt.subplots()
+        try:
+            axis.set_title("Baseline network", fontproperties=font_manager.FontProperties(fname=font))
+            with tempfile.TemporaryDirectory() as directory:
+                _png, eps = save_matplotlib_outputs(figure, Path(directory) / "baseline.png", ("eps",))
+                subprocess.run(
+                    ["gs", "-q", "-dBATCH", "-dNOPAUSE", "-sDEVICE=nullpage", str(eps)],
+                    check=True,
+                    capture_output=True,
+                )
+        finally:
+            plt.close(figure)
 
     def test_array_cube_preserves_panel_order_limits_and_mask(self) -> None:
         cube = np.dstack(

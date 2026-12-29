@@ -22,6 +22,8 @@ from pathlib import Path
 import pandas as pd
 
 from geodesy_visualization.io import (
+    figure_output_paths,
+    parse_vector_formats,
     get_optional,
     get_required,
     load_key_value_config,
@@ -60,7 +62,7 @@ ALLOWED_KEYS = {
     "secondary_annot_offset", "precip_annot_offset", "temperature_annot_offset",
     "precip_font_annot_primary", "precip_font_label",
     "temperature_font_annot_primary", "temperature_font_label",
-    "title", "frame_pen", "legend_font", "output_dpi",
+    "title", "frame_pen", "legend_font", "output_dpi", "vector_formats",
     "add_legend", "legend_position", "legend_box",
     "defo_legend_label", "fit_legend_label",
     "precip_legend_label", "temperature_legend_label",
@@ -77,6 +79,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Plot deformation with weather auxiliary series.")
     parser.add_argument("--config", default=str(DEFAULT_CONFIG))
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--vector-formats", type=parse_vector_formats)
     return parser
 
 
@@ -144,6 +147,7 @@ def load_config(config_file: str) -> dict[str, object]:
         "temperature_font_annot_primary": get_optional(raw, "temperature_font_annot_primary"),
         "temperature_font_label": get_optional(raw, "temperature_font_label"),
         "legend_font": get_optional(raw, "legend_font"),
+        "vector_formats": parse_vector_formats(raw.get("vector_formats", "")),
         "output_dpi": parse_int(get_optional(raw, "output_dpi"), 300),
         "add_legend": parse_bool(get_optional(raw, "add_legend", "false")),
         "legend_position": get_optional(raw, "legend_position", "JTR+o0.2c/0.2c"),
@@ -231,11 +235,16 @@ def main(arguments: Sequence[str] | None = None) -> None:
     """Compile one cfg and execute its ordered auxiliary time-series layers."""
     args = build_parser().parse_args(arguments)
     cfg = load_config(args.config)
+    if args.vector_formats is not None:
+        cfg["vector_formats"] = args.vector_formats
     series = load_series(cfg)
     plan = compile_aux_timeseries(cfg, series)
     if args.dry_run:
         sections = [layer.section for layer in plan.panels[0].layers]
-        print(f"dry-run: layers={sections} output={cfg['output']}")
+        print(f"dry-run: layers={sections}")
+        save = plan.figure_layers[-1].options
+        for output in figure_output_paths(save["fname"], save["vector_formats"]):
+            print(f"Output: {output}")
         return
     from geodesy_visualization.figure_ops.timeseries_layers import (
         TIMESERIES_HANDLERS,

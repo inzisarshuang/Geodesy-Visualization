@@ -18,6 +18,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from geodesy_visualization.io import figure_output_paths, parse_vector_formats
 from geodesy_visualization.workflows.insar.baseline_plot_config import (
     load_baseline_plot_config,
     select_baseline_plot_case,
@@ -39,11 +40,12 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--config", required=True, type=Path)
     parser.add_argument("--case")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--vector-formats", type=parse_vector_formats)
     return parser
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
-    """Validate one configured Analysis product and atomically publish its PNG."""
+    """Validate one Analysis product and publish its configured figure formats."""
 
     options = _parser().parse_args(arguments)
     try:
@@ -54,14 +56,19 @@ def main(arguments: Sequence[str] | None = None) -> int:
             case.baseline_manifest, project_root=case.project_root
         )
         network = read_baseline_network(manifest)
+        vector_formats = (
+            case.vector_formats if options.vector_formats is None else options.vector_formats
+        )
         if options.dry_run:
-            print(f"dry-run: output={case.output}")
+            for output in figure_output_paths(case.output, vector_formats):
+                print(f"dry-run: output={output}")
             return 0
         output = render_baseline_plot(
             network,
             case.output,
             title=case.title,
             dpi=case.dpi,
+            vector_formats=vector_formats,
             figsize=case.figsize,
             y_top_extra=case.y_top_extra,
             y_bottom_extra=case.y_bottom_extra,
@@ -89,7 +96,8 @@ def main(arguments: Sequence[str] | None = None) -> int:
     except (FileNotFoundError, OSError, RuntimeError, TypeError, ValueError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
-    print(f"[baseline_plot] wrote {output}")
+    for destination in figure_output_paths(output, vector_formats):
+        print(f"[baseline_plot] wrote {destination}")
     return 0
 
 

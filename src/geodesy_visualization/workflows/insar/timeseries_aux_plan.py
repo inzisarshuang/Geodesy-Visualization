@@ -199,7 +199,7 @@ def compile_aux_timeseries(
     save = _layer(
         "figure.savefig",
         "savefig",
-        {"fname": cfg["output"], "dpi": cfg["output_dpi"]},
+        {"fname": cfg["output"], "dpi": cfg["output_dpi"], "vector_formats": cfg.get("vector_formats", ())},
         0,
     )
     return FigurePlan(

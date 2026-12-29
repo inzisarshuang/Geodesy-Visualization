@@ -21,11 +21,11 @@ from __future__ import annotations
 
 from contextlib import nullcontext
 
-import os
 import re
-import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable
+
+from geodesy_visualization.io import save_figure_outputs
 
 if TYPE_CHECKING:
     from .executor import RenderContext
@@ -288,30 +288,25 @@ def render_colorbar(context: "RenderContext", operation: "FigureOperation") -> N
 
 
 def render_savefig(context: "RenderContext", operation: "FigureOperation") -> None:
-    """Atomically replace the output after a complete non-empty figure save."""
+    """Save all configured formats from the active PyGMT figure."""
     options = dict(operation.options)
     output = Path(str(options.pop("fname"))).expanduser().resolve()
-    output.parent.mkdir(parents=True, exist_ok=True)
+    vector_formats = options.pop("vector_formats", ())
     canvas_margin = options.pop("canvas_margin", None)
     if canvas_margin:
         options["resize"] = f"+m{canvas_margin}"
-    descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{output.stem}.",
-        suffix=output.suffix,
-        dir=output.parent,
-    )
-    os.close(descriptor)
-    temporary = Path(temporary_name)
-    temporary.unlink()
-    try:
-        context.figure.savefig(str(temporary), **options)
-        if not temporary.is_file() or temporary.stat().st_size == 0:
-            raise RuntimeError(f"figure save produced no non-empty output: {output}")
-        os.replace(temporary, output)
-    except BaseException:
-        temporary.unlink(missing_ok=True)
-        raise
+
+    def write(path: Path) -> None:
+        """Only forward PNG transparency to the PNG driver."""
+        save_options = dict(options)
+        if path.suffix.lower() in {".pdf", ".eps"}:
+            save_options.pop("transparent", None)
+        context.figure.savefig(str(path), **save_options)
+
+    outputs = save_figure_outputs(output, vector_formats, write)
     context.resources[operation.section] = {"output": str(output)}
+    for companion in outputs[1:]:
+        print(f"Saved: {companion}")
 
 
 DIRECT_HANDLERS: dict[str, Callable] = {

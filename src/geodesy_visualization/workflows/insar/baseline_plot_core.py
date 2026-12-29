@@ -34,7 +34,6 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
-from geodesy_visualization.io import atomic_output_path
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
@@ -472,17 +471,19 @@ def render_baseline_plot(
     output: Path,
     *,
     dpi: int,
+    vector_formats: tuple[str, ...] = (),
     **validated_style: object,
 ) -> Path:
     """Draw one validated temporal–perpendicular network and publish it atomically."""
 
     import matplotlib.pyplot as plt
 
+    from geodesy_visualization.backends.matplotlib import save_matplotlib_outputs
+
     figure, _ = _build_baseline_plot(network, **validated_style)
     try:
         destination = Path(output).expanduser().resolve()
-        with atomic_output_path(destination) as temporary:
-            figure.savefig(temporary, dpi=dpi, facecolor="white")
+        save_matplotlib_outputs(figure, destination, vector_formats, dpi=dpi, facecolor="white")
         return destination
     finally:
         plt.close(figure)

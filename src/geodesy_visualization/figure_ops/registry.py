@@ -222,7 +222,7 @@ DEFAULT_REGISTRY = OperationRegistry(
         _spec(
             r"figure\.savefig",
             required=("fname",),
-            allowed=("dpi", "crop", "transparent", "canvas_margin"),
+            allowed=("dpi", "crop", "transparent", "canvas_margin", "vector_formats"),
             paths=("fname",),
             bools=("crop", "transparent"),
             ints=("dpi",),

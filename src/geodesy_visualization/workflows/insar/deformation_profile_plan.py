@@ -147,7 +147,7 @@ def _map_plan(cfg: dict, name: str, dataset: dict, tracks: dict) -> FigurePlan:
         _layer(
             "figure.savefig",
             "savefig",
-            {"fname": dataset["output_map"], "dpi": cfg["output_dpi"]},
+            {"fname": dataset["output_map"], "dpi": cfg["output_dpi"], "vector_formats": cfg.get("vector_formats", ())},
             9,
         ),
     )
@@ -225,7 +225,7 @@ def _profile_plan(
         _layer(
             "figure.savefig",
             "savefig",
-            {"fname": output, "dpi": cfg["output_dpi"]},
+            {"fname": output, "dpi": cfg["output_dpi"], "vector_formats": cfg.get("vector_formats", ())},
             len(layers),
         )
     )

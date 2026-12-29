@@ -128,7 +128,7 @@ def _deformation_plan(cfg: dict, name: str, dataset: dict) -> FigurePlan:
     add(
         "figure.savefig",
         "savefig",
-        {"fname": dataset["output"], "dpi": cfg["output_dpi"]},
+        {"fname": dataset["output"], "dpi": cfg["output_dpi"], "vector_formats": cfg.get("vector_formats", ())},
     )
     return FigurePlan(
         config_path=Path(cfg["config_path"]),
@@ -203,7 +203,7 @@ def _coverage_plan(cfg: dict) -> FigurePlan:
         _layer(
             "figure.savefig",
             "savefig",
-            {"fname": cfg["coverage_output"], "dpi": cfg["output_dpi"]},
+            {"fname": cfg["coverage_output"], "dpi": cfg["output_dpi"], "vector_formats": cfg.get("vector_formats", ())},
             6,
         ),
     )

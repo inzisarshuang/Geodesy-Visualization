@@ -43,6 +43,8 @@ import numpy as np
 from geodesy_visualization.resources import resource_path
 
 from geodesy_visualization.io import (
+    figure_output_paths,
+    parse_vector_formats,
     get_optional,
     get_required,
     load_key_value_config,
@@ -259,6 +261,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to key=value cfg file. Defaults to the bundled deformation-map example.",
     )
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--vector-formats", type=parse_vector_formats)
     return parser
 
 
@@ -501,13 +504,17 @@ def main(arguments: Sequence[str] | None = None) -> None:
     """Prepare enabled grids, compile layer plans, and execute every requested map."""
     args = build_parser().parse_args(arguments)
     cfg = load_config(args.config)
+    if args.vector_formats is not None:
+        cfg["vector_formats"] = args.vector_formats
     if args.dry_run:
         for plan in compile_deformation_maps(cfg):
             print(f"Config: {plan.config_path}")
             print(f"Dataset: {plan.figure['dataset']}")
             for layer in plan.operations:
                 print(f"  {layer.order + 1:02d}. {layer.section}")
-            print(f"Output: {plan.operations[-1].options['fname']}")
+            save = plan.operations[-1].options
+            for output in figure_output_paths(save["fname"], save["vector_formats"]):
+                print(f"Output: {output}")
         return
     from geodesy_visualization.figure_ops.deformation_layers import (
         DEFORMATION_HANDLERS,

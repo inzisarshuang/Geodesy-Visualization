@@ -24,6 +24,7 @@ from pathlib import Path
 from geodesy_visualization.figure_ops.config import load_figure_plan
 from geodesy_visualization.figure_ops.executor import FigureExecutor
 from geodesy_visualization.figure_ops.model import FigurePlan
+from geodesy_visualization.io import figure_output_paths, parse_vector_formats
 from geodesy_visualization.resources import resource_path
 
 
@@ -39,12 +40,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--vector-formats", type=parse_vector_formats)
     return parser
 
 
-def load_plan(config_file: str) -> FigurePlan:
+def load_plan(
+    config_file: str, *, vector_formats: tuple[str, ...] | None = None
+) -> FigurePlan:
     """Load one study-area CFG into a validated ordered FigurePlan."""
-    return load_figure_plan(config_file)
+    return load_figure_plan(config_file, vector_formats=vector_formats)
 
 
 def _print_dry_run(plan: FigurePlan) -> None:
@@ -58,13 +62,15 @@ def _print_dry_run(plan: FigurePlan) -> None:
         operation for operation in plan.operations if operation.handler == "savefig"
     ]
     if save_operations:
-        print(f"Output: {save_operations[-1].options['fname']}")
+        save = save_operations[-1].options
+        for output in figure_output_paths(save["fname"], save.get("vector_formats", ())):
+            print(f"Output: {output}")
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
     """Validate and render one configured study-area figure."""
     options = build_parser().parse_args(arguments)
-    plan = load_plan(str(options.config))
+    plan = load_plan(str(options.config), vector_formats=options.vector_formats)
     if options.dry_run:
         _print_dry_run(plan)
         return 0

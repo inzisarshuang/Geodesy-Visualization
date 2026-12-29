@@ -236,6 +236,7 @@ The time-series workflows provide cfg-driven geographic panels and shared-date-a
 
 - Python 3.10 or newer; the recommended Conda environment name is `envPlot`.<br>Python 3.10 或更高版本，推荐 Conda 环境名为 `envPlot`。
 - GMT and PyGMT for map and grid operations.<br>GMT 与 PyGMT，用于地图和网格操作。
+- Ghostscript (`gs`) for PyGMT figure export and for Matplotlib PDF/EPS using OpenType CFF fonts such as the bundled TeX Gyre Heros.<br>PyGMT 导出图件以及 Matplotlib 使用 TeX Gyre Heros 等 OpenType CFF 字体导出 PDF/EPS 时，需要在 `PATH` 中可调用 Ghostscript（`gs`）。
 - GDAL with `gdal_translate` available on `PATH`.<br>GDAL，并确保 `gdal_translate` 位于 `PATH`。
 - Rasterio, PyProj, NumPy, Pandas, and Matplotlib for plot-ready raster/table input and engine-neutral scientific figures.<br>Rasterio、PyProj、NumPy、Pandas 和 Matplotlib，用于已准备栅格/表格输入及绘图引擎中立的科研图件。
 
@@ -399,8 +400,9 @@ GMT built-in palette names such as `vik` can be used directly.
 - Zero and nodata remain distinct; conversion occurs only through explicit cfg options such as `*_nan_to_zero`.<br>零值与 nodata 始终区分，仅通过 `*_nan_to_zero` 等显式配置执行转换。
 - Grid scatter plots use temporary XYZ files instead of materializing a full Pandas DataFrame.<br>网格散点通过临时 XYZ 文件交给 GMT，不构造完整 Pandas DataFrame。
 - Temporary products use unique names, and final grids or figures replace destinations only after success.<br>临时产品使用唯一名称，最终网格或图片仅在成功后替换目标文件。
+- Set `vector_formats` to `pdf`, `eps`, or `pdf,eps` to save same-stem companions alongside each figure. Use `[figure.savefig]` for study area, `[defaults]` or a case section for baseline, and the top-level setting for other workflows. A blank or omitted value disables companions. All Python plotting commands accept `--vector-formats pdf,eps` or `--vector-formats ""` to override the CFG. The MATLAB baseline reads the same CFG setting. Raster inputs such as DEMs remain embedded images.<br>将 `vector_formats` 设为 `pdf`、`eps` 或 `pdf,eps`，可在每张图的同目录生成同名矢量文件。研究区图在 `[figure.savefig]` 设置，基线图在 `[defaults]` 或对应案例节设置，其余工作流在 CFG 顶层设置。留空或省略时关闭伴随输出。所有 Python 出图命令均可用 `--vector-formats pdf,eps` 或 `--vector-formats ""` 覆盖 CFG。MATLAB 基线图读取同一项配置。DEM 等栅格输入在矢量文件中仍以嵌入图像保存。
 - Display limits such as `defo_bar_min` and `defo_bar_max` control color mapping without altering source values.<br>`defo_bar_min` 和 `defo_bar_max` 等显示范围只控制颜色映射，不修改源数据。
-- Baseline figures consume only a completed schema-1 manifest and its relative network table; output uses a temporary sibling and replaces the final PNG only after success.<br>基线图仅读取已完成的 schema-1 清单及其相对网络表；输出先写入同目录临时文件，成功后才替换最终 PNG。
+- Baseline figures consume only a completed schema-1 manifest and its relative network table.<br>基线图仅读取已完成的 schema-1 清单及其相对网络表。
 
 ## 7. Verification And Development / 验证与开发
 

@@ -18,6 +18,9 @@ import argparse
 from collections.abc import Sequence
 from pathlib import Path
 
+from geodesy_visualization.io import parse_vector_formats
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the unified configuration-driven visualization CLI."""
     parser = argparse.ArgumentParser(prog="geodesy-visualization")
@@ -28,17 +31,19 @@ def build_parser() -> argparse.ArgumentParser:
         ("deformation-profile", "Render deformation maps and profile comparisons."),
         ("timeseries-map", "Render geographic time-series panels."),
         ("timeseries-aux", "Render deformation and auxiliary time series."),
+        ("baseline_plot", "Render an Analysis temporal-perpendicular baseline plot."),
     ):
         command = subparsers.add_parser(name, help=description)
         command.add_argument("--config", type=Path, required=True)
+        if name == "baseline_plot":
+            command.add_argument("--case")
         command.add_argument("--dry-run", action="store_true")
-    baseline = subparsers.add_parser(
-        "baseline_plot",
-        help="Render an Analysis temporal-perpendicular baseline plot.",
-    )
-    baseline.add_argument("--config", type=Path, required=True)
-    baseline.add_argument("--case")
-    baseline.add_argument("--dry-run", action="store_true")
+        command.add_argument(
+            "--vector-formats",
+            type=parse_vector_formats,
+            metavar="FORMATS",
+            help="Override the CFG companion formats with pdf, eps, or pdf,eps. An empty value disables companions.",
+        )
     return parser
 
 
@@ -64,6 +69,8 @@ def _forwarded_arguments(config: Path, options: argparse.Namespace) -> list[str]
     forwarded = ["--config", str(config)]
     if options.dry_run:
         forwarded.append("--dry-run")
+    if options.vector_formats is not None:
+        forwarded.extend(["--vector-formats", ",".join(options.vector_formats)])
     if options.workflow == "baseline_plot" and options.case is not None:
         forwarded.extend(["--case", options.case])
     return forwarded

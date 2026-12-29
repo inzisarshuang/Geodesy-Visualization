@@ -10,6 +10,8 @@ geodesy_visualization.io
     文件与外部命令:
         ``atomic_output_path``:
             提供同目录唯一临时文件，并在成功后原子替换目标文件。
+        ``figure_output_paths`` / ``save_figure_outputs``:
+            解析同名图件路径，完成全部格式的写入后再发布。
         ``gdal_translate``:
             使用参数列表调用 GDAL，将栅格转换为指定格式。
         ``gmt_grdconvert``:
@@ -36,6 +38,8 @@ geodesy_visualization.io
             将人类可读配置值转换为基础数据类型。
         ``parse_csv_strings`` / ``parse_coord_pairs``:
             解析逗号分隔字符串和经纬度坐标对。
+        ``parse_vector_formats``:
+            校验 PDF 和 EPS 伴随输出选项。
         ``parse_choice`` / ``parse_style_block``:
             解析限定选项和多组绘图样式。
         ``validate_numeric_range`` / ``validate_closed_range``:
@@ -46,7 +50,8 @@ geodesy_visualization.io
 
 from __future__ import annotations
 
-from contextlib import contextmanager
+from collections.abc import Callable
+from contextlib import ExitStack, contextmanager
 import os
 import re
 import subprocess
@@ -75,9 +80,50 @@ def atomic_output_path(path: str | Path) -> Iterator[Path]:
     try:
         yield temporary
         os.replace(temporary, destination)
-    except Exception:
+    finally:
         temporary.unlink(missing_ok=True)
-        raise
+
+
+def parse_vector_formats(value: str) -> tuple[str, ...]:
+    """Parse optional, comma-separated PDF and EPS companion formats."""
+    if not value.strip():
+        return ()
+    formats = tuple(part.strip().lower() for part in value.split(","))
+    if any(part not in {"pdf", "eps"} for part in formats):
+        raise ValueError("vector_formats must be blank or a comma-separated list of pdf and eps")
+    if len(set(formats)) != len(formats):
+        raise ValueError("vector_formats must not repeat a format")
+    return formats
+
+
+def figure_output_paths(output: str | Path, vector_formats: Sequence[str]) -> tuple[Path, ...]:
+    """Return the primary path and its requested same-stem companions."""
+    primary = Path(output)
+    companions = tuple(
+        primary.with_suffix(f".{extension}")
+        for extension in vector_formats
+        if primary.suffix.lower() != f".{extension}"
+    )
+    return (primary, *companions)
+
+
+def save_figure_outputs(
+    output: str | Path,
+    vector_formats: Sequence[str],
+    write: Callable[[Path], None],
+) -> tuple[Path, ...]:
+    """Render every format to a sibling temporary file before publishing any."""
+    destinations = figure_output_paths(Path(output).expanduser().resolve(), vector_formats)
+    with ExitStack() as staged:
+        for destination in destinations:
+            if destination.is_dir():
+                raise IsADirectoryError(destination)
+            temporary = staged.enter_context(atomic_output_path(destination))
+            temporary.unlink()
+            write(temporary)
+            if not temporary.is_file() or temporary.stat().st_size == 0:
+                raise RuntimeError(f"figure save produced no non-empty output: {destination}")
+    return destinations
 
 
 def gdal_translate(

@@ -19,6 +19,8 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping
 
+from geodesy_visualization.io import parse_vector_formats
+
 from .model import FigureOperation, FigurePlan
 from .registry import DEFAULT_REGISTRY, OperationRegistry, OperationSpec
 
@@ -90,7 +92,9 @@ def _normalize_options(
     for key, value in raw.items():
         stripped = value.strip()
         try:
-            if key == "box" and (stripped.startswith("+") or stripped[:2] in {"F+", "L+", "T+"}):
+            if key == "vector_formats":
+                normalized[key] = parse_vector_formats(stripped)
+            elif key == "box" and (stripped.startswith("+") or stripped[:2] in {"F+", "L+", "T+"}):
                 normalized[key] = stripped
             elif key == "nan_transparent" and stripped.lower() in (_TRUE_VALUES | _FALSE_VALUES):
                 normalized[key] = _parse_bool(stripped, section, key)
@@ -116,6 +120,8 @@ def _normalize_options(
 def load_figure_plan(
     config_file: str | Path,
     registry: OperationRegistry = DEFAULT_REGISTRY,
+    *,
+    vector_formats: tuple[str, ...] | None = None,
 ) -> FigurePlan:
     """Load one strict ordered CFG into an immutable Figure operation plan."""
     path = Path(config_file).expanduser().resolve()
@@ -158,7 +164,10 @@ def load_figure_plan(
             )
         spec = registry.resolve(section)
         tokens = section.split(".")
-        options = _normalize_options(section, dict(parser.items(section)), spec, base_dir)
+        raw_options = dict(parser.items(section))
+        if spec.handler == "savefig" and vector_formats is not None:
+            raw_options["vector_formats"] = ",".join(vector_formats)
+        options = _normalize_options(section, raw_options, spec, base_dir)
         for key in spec.path_keys - {"fname"}:
             value = str(options[key])
             if not value.startswith("@") and not Path(value).is_file():

@@ -48,7 +48,7 @@ DEFORMATION_MAP_STYLE_KEYS = {
     *(f"defo_colorbar_{key}" for key in _DEFO_COLORBAR_DEFAULTS),
     "map_longitude_interval", "map_latitude_interval", "map_show_grid", "map_grid_pen",
     "map_rose", "map_rose_box", "map_rose_label_size",
-    "defo_colorbar_tick_interval", "output_dpi",
+    "defo_colorbar_tick_interval", "output_dpi", "vector_formats",
 }
 
 
@@ -110,7 +110,7 @@ def parse_scoped_font_style(
 
 def parse_deformation_map_style(cfg: Mapping[str, str]) -> dict:
     """Normalize frame, rose, and colorbar style settings shared by both map workflows."""
-    from geodesy_visualization.io import parse_bool
+    from geodesy_visualization.io import parse_bool, parse_vector_formats
 
     frame = {key: cfg.get(f"map_{key}", value) for key, value in _MAP_FRAME_DEFAULTS.items()}
     colorbar = {
@@ -150,6 +150,7 @@ def parse_deformation_map_style(cfg: Mapping[str, str]) -> dict:
         },
         "defo_colorbar_style": colorbar,
         "output_dpi": dpi,
+        "vector_formats": parse_vector_formats(cfg.get("vector_formats", "")),
     }
 
 
